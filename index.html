@@ -196,14 +196,14 @@ if ('serviceWorker' in navigator) {
     <span class="music-tag">YOUTUBE</span>
   </div>
   <form id="music-form" class="music-form">
-    <input id="music-url" type="url" placeholder="유튜브 플레이리스트 링크 붙여넣기" aria-label="유튜브 플레이리스트 링크">
+    <input id="music-url" type="url" placeholder="유튜브 동영상 또는 재생목록 링크 붙여넣기" aria-label="유튜브 플레이리스트 링크">
     <button type="submit">불러오기</button>
   </form>
   <div class="music-frame-wrap" id="music-frame-wrap">
     <div class="music-empty" id="music-empty">
       <span class="music-note">♫</span>
       <strong>여기에 플레이리스트가 재생돼요</strong>
-      <span>유튜브에서 재생목록 링크를 복사해 붙여넣어 주세요.</span>
+      <span>유튜브에서 동영상 또는 재생목록 링크를 복사해 붙여넣어 주세요.</span>
     </div>
   </div>
   <div class="music-foot">
@@ -386,39 +386,52 @@ $('file').onchange=()=>{
 if(innerWidth<700)view=(new Date().getDay()+6)%7;
 tick();setInterval(tick,1000);
 
-// YouTube playlist player
+// YouTube video and playlist player
 (()=>{
   const form=$('music-form'),input=$('music-url'),frame=$('music-frame-wrap');
   const status=$('music-status'),clear=$('music-clear');
   if(!form||!input||!frame)return;
-  function playlistId(raw){
+  function getYouTubeTarget(raw){
     const value=(raw||'').trim();
-    if(!value)return '';
-    // Also allow a playlist ID to be pasted directly.
-    if(!/^https?:\/\//i.test(value))return /^[A-Za-z0-9_-]{10,}$/.test(value)?value:'';
+    if(!value)return null;
+    // A playlist ID may also be pasted directly.
+    if(!/^https?:\/\//i.test(value)){
+      if(/^[A-Za-z0-9_-]{10,}$/.test(value))return {type:'playlist',id:value};
+      return null;
+    }
     try{
       const u=new URL(value);
       const host=u.hostname.replace(/^www\./,'').replace(/^m\./,'');
-      if(!['youtube.com','music.youtube.com','youtu.be'].includes(host))return '';
+      if(!['youtube.com','music.youtube.com','youtu.be','youtube-nocookie.com'].includes(host))return null;
       const list=u.searchParams.get('list');
-      if(list)return list;
-      return '';
-    }catch(e){return ''}
+      const video=u.searchParams.get('v');
+      if(list)return {type:'playlist',id:list,video:video||''};
+      if(host==='youtu.be'){
+        const id=u.pathname.split('/').filter(Boolean)[0];
+        if(id)return {type:'video',id};
+      }
+      if(video)return {type:'video',id:video};
+      const parts=u.pathname.split('/').filter(Boolean);
+      if(parts.length>=2 && ['embed','shorts','live'].includes(parts[0]))return {type:'video',id:parts[1]};
+      return null;
+    }catch(e){return null}
   }
   function load(raw,save){
-    const id=playlistId(raw);
-    if(!id){
-      status.textContent='올바른 유튜브 재생목록 링크를 입력해 주세요.';
+    const target=getYouTubeTarget(raw);
+    if(!target){
+      status.textContent='유튜브 동영상 또는 재생목록 링크를 확인해 주세요.';
       return;
     }
     const iframe=document.createElement('iframe');
-    iframe.src='https://www.youtube.com/embed/videoseries?list='+encodeURIComponent(id);
-    iframe.title='YouTube playlist player';
+    iframe.src=target.type==='playlist'
+      ? 'https://www.youtube.com/embed/videoseries?list='+encodeURIComponent(target.id)+(target.video?'&v='+encodeURIComponent(target.video):'')
+      : 'https://www.youtube.com/embed/'+encodeURIComponent(target.id);
+    iframe.title=target.type==='playlist'?'YouTube playlist player':'YouTube video player';
     iframe.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
     iframe.referrerPolicy='strict-origin-when-cross-origin';
     iframe.allowFullscreen=true;
     frame.replaceChildren(iframe);
-    status.textContent='플레이리스트를 불러왔어요. 재생 버튼을 눌러주세요.';
+    status.textContent=target.type==='playlist'?'재생목록을 불러왔어요. 재생 버튼을 눌러주세요.':'동영상을 불러왔어요. 재생 버튼을 눌러주세요.';
     if(save){try{localStorage.setItem('planner-youtube-playlist',raw)}catch(e){}}
   }
   form.addEventListener('submit',e=>{
@@ -427,8 +440,8 @@ tick();setInterval(tick,1000);
   });
   clear.addEventListener('click',()=>{
     input.value='';
-    frame.innerHTML='<div class="music-empty" id="music-empty"><span class="music-note">♫</span><strong>여기에 플레이리스트가 재생돼요</strong><span>유튜브에서 재생목록 링크를 복사해 붙여넣어 주세요.</span></div>';
-    status.textContent='플레이리스트 링크를 기다리는 중';
+    frame.innerHTML='<div class="music-empty" id="music-empty"><span class="music-note">♫</span><strong>여기에 음악이 재생돼요</strong><span>유튜브 동영상 또는 재생목록 링크를 붙여넣어 주세요.</span></div>';
+    status.textContent='유튜브 링크를 기다리는 중';
     try{localStorage.removeItem('planner-youtube-playlist')}catch(e){}
   });
   try{
